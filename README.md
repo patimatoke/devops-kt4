@@ -1,24 +1,46 @@
-# KT 4. Docker Compose: API + PostgreSQL
+# КТ 4. Docker Compose: API + PostgreSQL
 
-Тема проекта: сервис задач
-Сущность: task (поля title, done)
-Стек: .NET 8, PostgreSQL 16, Docker Compose
+Мини-магазин на .NET 8 и PostgreSQL 16. Поля товара: `name` и `inStock`.
 
 ## Запуск
-docker compose up -d --build
+
+```bash
+docker compose up -d --build --wait
 docker compose ps
+curl -fsS http://localhost:8080/health
+```
 
-## Проверка CRUD
-curl http://localhost:8080/health
-curl -X POST http://localhost:8080/tasks -H "Content-Type: application/json" -d '{"title":"Сдать КТ 4","done":false}'
-curl http://localhost:8080/tasks
-curl -X PUT http://localhost:8080/tasks/1 -H "Content-Type: application/json" -d '{"title":"Сдать КТ 4","done":true}'
-curl -i -X DELETE http://localhost:8080/tasks/2
+Команда `--wait` ждёт успешного ответа от API. Контейнер может перейти в состояние
+`Started` раньше, чем приложение начнёт принимать HTTP-запросы.
 
-## Проверка сохранения данных
+## CRUD
+
+```bash
+api=http://localhost:8080
+created=$(curl -fsS "$api/products" -H 'Content-Type: application/json' -d '{"name":"Ноутбук","inStock":false}')
+printf '%s\n' "$created"
+id=$(printf '%s\n' "$created" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+curl -fsS "$api/products"; printf '\n'
+curl -fsS "$api/products/$id"; printf '\n'
+curl -fsS -X PUT "$api/products/$id" -H 'Content-Type: application/json' -d '{"name":"Ноутбук","inStock":true}'; printf '\n'
+```
+
+## Сохранение данных после пересоздания контейнеров
+
+```bash
 docker compose down
-docker compose up -d
-curl http://localhost:8080/tasks
+docker compose up -d --wait
+curl -fsS "$api/products/$id"; printf '\n'
+docker compose exec db psql -U postgres -d app -c 'SELECT id, name, in_stock FROM products ORDER BY id;'
+curl -i -X DELETE "$api/products/$id"
+```
+
+До удаления GET должен вернуть тот же товар со статусом `"inStock":true`. DELETE
+возвращает `204 No Content`.
 
 ## Скриншоты
-screenshots/01-ps.png, 02-crud.png, 03-restart.png, 04-logs.png
+
+- [Состояние контейнеров](screenshots/01-ps.jpg)
+- [Проверка CRUD](screenshots/02-crud.jpg)
+- [Проверка после пересоздания](screenshots/03-restart.jpg)
+- [Логи API](screenshots/04-logs.jpg)
